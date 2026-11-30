@@ -1,5 +1,7 @@
 # Text/evidence collected by scripts/collect-evidence.sh — local data, not for Git.
-evidence/
+# Keep the folder itself tracked via evidence/.gitkeep.
+evidence/*
+!evidence/.gitkeep
 
 # Backups created by the network helpers on the lab VMs.
 /root/

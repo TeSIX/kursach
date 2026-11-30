@@ -1,0 +1,3 @@
+# Keep this directory in Git. scripts/collect-evidence.sh writes
+# timestamped evidence subfolders here; the collected files themselves
+# are ignored via .gitignore (evidence/*).
