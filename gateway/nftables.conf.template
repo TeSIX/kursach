@@ -1,0 +1,64 @@
+#!/usr/sbin/nft -f
+#
+# Debian NGFW — nftables ruleset template.
+# Placeholders __WAN_IF__ / __LAN_IF__ / __DMZ_IF__ are substituted by
+# scripts/setup-gateway.sh before the file is written to /etc/nftables.conf.
+
+flush ruleset
+
+define WAN_IF = __WAN_IF__
+define LAN_IF = __LAN_IF__
+define DMZ_IF = __DMZ_IF__
+
+table ip nat {
+    chain prerouting {
+        type nat hook prerouting priority dstnat; policy accept;
+        # Publish the DMZ web server: WAN:8080 -> 172.16.0.50:80
+        iifname $WAN_IF tcp dport 8080 dnat ip to 172.16.0.50:80
+    }
+
+    chain postrouting {
+        type nat hook postrouting priority srcnat; policy accept;
+        # Hide LAN/DMZ behind the WAN address
+        oifname $WAN_IF masquerade
+    }
+}
+
+table inet filter {
+    set allowed_icmp {
+        type icmpv4_type; flags constant;
+        elements = { echo-request, echo-reply, destination-unreachable, time-exceeded }
+    }
+
+    chain input {
+        type filter hook input priority 0; policy drop;
+        ct state established,related accept
+        iifname "lo" accept
+        # Management access from the internal LAN
+        iifname $LAN_IF accept
+        # ICMP for diagnostics
+        ip protocol icmp icmp type $allowed_icmp accept
+        # DNS resolver for internal clients
+        iifname { $LAN_IF, $DMZ_IF } tcp dport 53 accept
+        iifname { $LAN_IF, $DMZ_IF } udp dport 53 accept
+        # The published web port is reachable from WAN (DNAT happens earlier)
+        iifname $WAN_IF tcp dport 8080 accept
+    }
+
+    chain forward {
+        type filter hook forward priority 0; policy drop;
+        ct state established,related accept
+        # LAN has full egress (internet + DMZ web server on :80)
+        iifname $LAN_IF accept
+        # DMZ may reach the internet (e.g. package updates) but not the LAN
+        iifname $DMZ_IF oifname $WAN_IF accept
+        # Everything else (notably WAN -> DMZ published service) is handed to
+        # Suricata inline IPS via NFQUEUE 0. Suricata returns ACCEPT for benign
+        # traffic and DROP for matching signatures (sid:9000002).
+        counter queue num 0
+    }
+
+    chain output {
+        type filter hook output priority 0; policy accept;
+    }
+}
