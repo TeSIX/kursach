@@ -32,19 +32,24 @@ p = Path(sys.argv[1])
 t = p.read_text()
 repl = {
     'iifname "ens33" oifname "ens35" ip daddr 172.16.0.50 tcp dport 80 accept':
-    'iifname "ens33" oifname "ens35" ip daddr 172.16.0.50 tcp dport 80 queue num 0 flags bypass',
+    'iifname "ens33" oifname "ens35" ip daddr 172.16.0.50 tcp dport 80 queue num 0 bypass',
     'iifname "ens34" oifname "ens35" ip daddr 172.16.0.50 tcp dport { 80, 443 } accept':
-    'iifname "ens34" oifname "ens35" ip daddr 172.16.0.50 tcp dport { 80, 443 } queue num 0 flags bypass',
+    'iifname "ens34" oifname "ens35" ip daddr 172.16.0.50 tcp dport { 80, 443 } queue num 0 bypass',
     'iifname "ens34" oifname "ens33" tcp dport { 80, 443 } accept':
-    'iifname "ens34" oifname "ens33" tcp dport { 80, 443 } queue num 0 flags bypass',
+    'iifname "ens34" oifname "ens33" tcp dport { 80, 443 } queue num 0 bypass',
     'iifname "ens35" oifname "ens33" tcp dport { 80, 443 } accept':
-    'iifname "ens35" oifname "ens33" tcp dport { 80, 443 } queue num 0 flags bypass',
+    'iifname "ens35" oifname "ens33" tcp dport { 80, 443 } queue num 0 bypass',
 }
-missing = [k for k in repl if k not in t]
-if missing:
-    raise SystemExit('Не найдены ожидаемые правила nftables; восстановите конфигурацию из резервной копии и проверьте интерфейсы.')
 for old, new in repl.items():
-    t = t.replace(old, new, 1)
+    incorrect = new.replace(' queue num 0 bypass', ' queue num 0 flags bypass')
+    if old in t:
+        t = t.replace(old, new, 1)
+    elif incorrect in t:
+        t = t.replace(incorrect, new, 1)
+    elif new in t:
+        pass
+    else:
+        raise SystemExit('Не найдены ожидаемые правила nftables; проверьте имена интерфейсов и конфигурацию.')
 p.write_text(t)
 PY
 nft -c -f /etc/nftables.conf
