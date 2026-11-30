@@ -50,6 +50,22 @@ for old, new in repl.items():
         pass
     else:
         raise SystemExit('Не найдены ожидаемые правила nftables; проверьте имена интерфейсов и конфигурацию.')
+
+# HTTP payload packets are normally marked as established after the TCP handshake.
+# Queue matching rules must therefore precede the conntrack established accept rule.
+start = t.index('    chain forward {')
+end = t.index('\n    }\n}\n\ntable ip nat', start) + len('\n    }')
+block = t[start:end]
+state = '        ct state established,related accept\n'
+if state not in block:
+    raise SystemExit('Не найдена conntrack-строка в цепочке forward.')
+block = block.replace(state, '', 1)
+last_queue = block.rfind('queue num 0 bypass')
+if last_queue == -1:
+    raise SystemExit('Не найдены queue-правила в цепочке forward.')
+line_end = block.index('\n', last_queue)
+block = block[:line_end + 1] + state + block[line_end + 1:]
+t = t[:start] + block + t[end:]
 p.write_text(t)
 PY
 nft -c -f /etc/nftables.conf
